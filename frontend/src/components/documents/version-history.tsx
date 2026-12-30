@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+
 import {
-  History,
+  History as HistoryIcon,
   Upload,
   Pencil,
   Sparkles,
@@ -11,6 +12,7 @@ import {
   AlertCircle,
   Eye,
   ArrowLeft,
+  GitCompare,
 } from "lucide-react";
 
 import ReactMarkdown from "react-markdown";
@@ -25,6 +27,8 @@ import type {
   DocumentDetails,
   VersionSource,
 } from "@/types/document";
+
+import { VersionComparison } from "./version-comparison";
 
 const sourceConfig = {
   upload: {
@@ -74,12 +78,56 @@ export function VersionHistory({
   const [selectedVersion, setSelectedVersion] =
     useState<number | null>(null);
 
+  const [comparison, setComparison] = useState<{
+    oldVersion: number;
+    newVersion: number;
+  } | null>(null);
+
+  const [fromVersion, setFromVersion] = useState("");
+  const [toVersion, setToVersion] = useState("");
+
   const versions = useDocumentVersions(document.id);
 
   const version = useDocumentVersion(
     document.id,
-    selectedVersion ?? 0,
+    selectedVersion ?? document.current_version,
   );
+
+  const availableVersions = versions.data?.items ?? [];
+
+  const orderedVersions = [...availableVersions].sort(
+    (a, b) => b.version_number - a.version_number,
+  );
+
+  const selectedFrom =
+    fromVersion ||
+    String(
+      orderedVersions[orderedVersions.length - 1]
+        ?.version_number ?? "",
+    );
+
+  const selectedTo =
+    toVersion || String(document.current_version);
+
+  function compareVersions(first: number, second: number) {
+    if (first === second) return;
+
+    setComparison({
+      oldVersion: Math.min(first, second),
+      newVersion: Math.max(first, second),
+    });
+  }
+
+  if (comparison) {
+    return (
+      <VersionComparison
+        documentId={document.id}
+        oldVersion={comparison.oldVersion}
+        newVersion={comparison.newVersion}
+        onBack={() => setComparison(null)}
+      />
+    );
+  }
 
   if (selectedVersion !== null) {
     return (
@@ -108,9 +156,30 @@ export function VersionHistory({
         ) : version.data ? (
           <>
             <div className="rounded-xl border border-border bg-background p-5">
-              <h3 className="text-lg font-semibold">
-                Version {version.data.version_number}
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-lg font-semibold">
+                  Version {version.data.version_number}
+                </h3>
+
+                {selectedVersion !==
+                  document.current_version && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      compareVersions(
+                        selectedVersion,
+                        document.current_version,
+                      );
+
+                      setSelectedVersion(null);
+                    }}
+                    className="flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs hover:bg-background"
+                  >
+                    <GitCompare size={15} />
+                    Compare with current
+                  </button>
+                )}
+              </div>
 
               <div className="mt-2">
                 <SourceLabel source={version.data.source} />
@@ -149,7 +218,10 @@ export function VersionHistory({
     <div className="space-y-6">
       <div className="flex items-center gap-3">
         <div className="rounded-lg bg-primary-light p-3">
-          <History size={22} className="text-primary" />
+          <HistoryIcon
+            size={22}
+            className="text-primary"
+          />
         </div>
 
         <div>
@@ -158,7 +230,7 @@ export function VersionHistory({
           </h3>
 
           <p className="mt-1 text-xs text-muted">
-            Browse previous versions of this document.
+            Browse and compare previous document versions.
           </p>
         </div>
       </div>
@@ -177,58 +249,166 @@ export function VersionHistory({
           Unable to load version history.
         </div>
       ) : (
-        <div className="space-y-4">
-          {versions.data.items.map((item) => {
-            const isCurrent =
-              item.version_number ===
-              document.current_version;
+        <>
+          {orderedVersions.length > 1 && (
+            <div className="rounded-xl border border-border bg-background p-5">
+              <div className="flex items-center gap-2">
+                <GitCompare
+                  size={18}
+                  className="text-primary"
+                />
 
-            return (
-              <div
-                key={item.id}
-                className="rounded-xl border border-border bg-surface p-5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <span className="font-semibold">
-                      Version {item.version_number}
-                    </span>
+                <h4 className="text-sm font-semibold">
+                  Compare versions
+                </h4>
+              </div>
 
-                    {isCurrent && (
-                      <span className="rounded-md bg-primary-light px-2 py-1 text-xs font-medium text-primary">
-                        Current
+              <div className="mt-4 flex flex-wrap items-end gap-3">
+                <div className="min-w-32 flex-1">
+                  <label
+                    htmlFor="from-version"
+                    className="mb-2 block text-xs text-muted"
+                  >
+                    From version
+                  </label>
+
+                  <select
+                    id="from-version"
+                    value={selectedFrom}
+                    onChange={(event) =>
+                      setFromVersion(event.target.value)
+                    }
+                    className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm outline-none focus:border-primary"
+                  >
+                    {orderedVersions.map((item) => (
+                      <option
+                        key={item.id}
+                        value={item.version_number}
+                      >
+                        Version {item.version_number}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="min-w-32 flex-1">
+                  <label
+                    htmlFor="to-version"
+                    className="mb-2 block text-xs text-muted"
+                  >
+                    To version
+                  </label>
+
+                  <select
+                    id="to-version"
+                    value={selectedTo}
+                    onChange={(event) =>
+                      setToVersion(event.target.value)
+                    }
+                    className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm outline-none focus:border-primary"
+                  >
+                    {orderedVersions.map((item) => (
+                      <option
+                        key={item.id}
+                        value={item.version_number}
+                      >
+                        Version {item.version_number}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={selectedFrom === selectedTo}
+                  onClick={() =>
+                    compareVersions(
+                      Number(selectedFrom),
+                      Number(selectedTo),
+                    )
+                  }
+                  className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white hover:bg-primary-hover disabled:opacity-50"
+                >
+                  <GitCompare size={16} />
+                  Compare
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-4">
+            {orderedVersions.map((item) => {
+              const isCurrent =
+                item.version_number ===
+                document.current_version;
+
+              return (
+                <div
+                  key={item.id}
+                  className="rounded-xl border border-border bg-surface p-5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span className="font-semibold">
+                        Version {item.version_number}
                       </span>
-                    )}
+
+                      {isCurrent && (
+                        <span className="rounded-md bg-primary-light px-2 py-1 text-xs font-medium text-primary">
+                          Current
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      {!isCurrent && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            compareVersions(
+                              item.version_number,
+                              document.current_version,
+                            )
+                          }
+                          className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs hover:bg-background"
+                        >
+                          <GitCompare size={15} />
+                          Compare with current
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedVersion(
+                            item.version_number,
+                          )
+                        }
+                        className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs hover:bg-background"
+                      >
+                        <Eye size={15} />
+                        View version
+                      </button>
+                    </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSelectedVersion(item.version_number)
-                    }
-                    className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs hover:bg-background"
-                  >
-                    <Eye size={15} />
-                    View version
-                  </button>
+                  <div className="mt-3">
+                    <SourceLabel source={item.source} />
+                  </div>
+
+                  <p className="mt-3 text-sm">
+                    {item.change_summary ??
+                      "No change summary provided."}
+                  </p>
+
+                  <p className="mt-3 text-xs text-muted">
+                    {formatDate(item.created_at)}
+                  </p>
                 </div>
-
-                <div className="mt-3">
-                  <SourceLabel source={item.source} />
-                </div>
-
-                <p className="mt-3 text-sm">
-                  {item.change_summary ??
-                    "No change summary provided."}
-                </p>
-
-                <p className="mt-3 text-xs text-muted">
-                  {formatDate(item.created_at)}
-                </p>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        </>
       )}
     </div>
   );
