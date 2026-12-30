@@ -295,3 +295,78 @@ def test_invalid_encoding():
     )
 
     assert response.status_code == 400
+
+
+def test_unarchive_document(document):
+    url = f"{BASE_URL}/{document['id']}"
+
+    response = client.post(f"{url}/archive")
+    assert response.status_code == 200
+    assert response.json()["is_archived"] is True
+
+    response = client.post(f"{url}/unarchive")
+    assert response.status_code == 200
+    assert response.json()["is_archived"] is False
+
+    response = client.get(BASE_URL)
+    assert response.status_code == 200
+
+    ids = [item["id"] for item in response.json()["items"]]
+    assert document["id"] in ids
+
+
+def test_unarchive_preserves_versions(document):
+    url = f"{BASE_URL}/{document['id']}"
+
+    response = client.put(
+        url,
+        json={
+            "content": "Database: PostgreSQL",
+            "base_version": 1,
+        },
+    )
+    assert response.status_code == 200
+
+    before = client.get(f"{url}/versions").json()
+
+    assert client.post(f"{url}/archive").status_code == 200
+    assert client.post(f"{url}/unarchive").status_code == 200
+
+    after = client.get(f"{url}/versions").json()
+
+    assert before == after
+    assert after["total"] == 2
+
+
+def test_unarchived_document_can_be_updated(document):
+    url = f"{BASE_URL}/{document['id']}"
+
+    assert client.post(f"{url}/archive").status_code == 200
+    assert client.post(f"{url}/unarchive").status_code == 200
+
+    response = client.put(
+        url,
+        json={
+            "content": "Updated after unarchiving",
+            "base_version": 1,
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["current_version"] == 2
+
+
+def test_unarchive_active_document(document):
+    url = f"{BASE_URL}/{document['id']}"
+
+    response = client.post(f"{url}/unarchive")
+
+    assert response.status_code == 200
+    assert response.json()["is_archived"] is False
+    assert response.json()["current_version"] == 1
+
+
+def test_unarchive_document_not_found():
+    response = client.post(f"{BASE_URL}/{uuid4()}/unarchive")
+
+    assert response.status_code == 404

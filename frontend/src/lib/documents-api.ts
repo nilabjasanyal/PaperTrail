@@ -135,6 +135,10 @@ export const documentsApi = {
     );
   },
 
+  unarchive(id: string): Promise<DocumentDetails> {
+    return request(`/${id}/unarchive`, { method: "POST" });
+  },
+
   archive(id: string): Promise<DocumentDetails> {
     return request(`/${id}/archive`, {
       method: "POST",

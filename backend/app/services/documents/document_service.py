@@ -509,3 +509,38 @@ def archive_document(
     except Exception:
         db.rollback()
         raise
+
+
+def unarchive_document(
+    db: Session,
+    document_id: UUID,
+) -> DocumentResponse:
+    try:
+        document = get_locked_document(
+            db,
+            document_id,
+        )
+
+        if document.is_archived:
+            document.is_archived = False
+            document.updated_at = datetime.now(UTC)
+
+        db.flush()
+
+        latest_version = get_latest_version(
+            db,
+            document_id,
+        )
+
+        response = build_document_response(
+            document,
+            latest_version,
+        )
+
+        db.commit()
+
+        return response
+
+    except Exception:
+        db.rollback()
+        raise

@@ -133,3 +133,17 @@ export function useArchiveDocument(id: string) {
     },
   });
 }
+
+export function useUnarchiveDocument(id: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: () => documentsApi.unarchive(id),
+
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ["documents"],
+      });
+    },
+  });
+}

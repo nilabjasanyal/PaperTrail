@@ -246,3 +246,20 @@ def archive_document(
         )
     except DocumentServiceError as error:
         raise handle_service_error(error) from error
+
+
+@router.post(
+    "/{document_id}/unarchive",
+    response_model=DocumentResponse,
+)
+def unarchive_document(
+    document_id: UUID,
+    db: DatabaseSession,
+) -> DocumentResponse:
+    try:
+        return service.unarchive_document(
+            db,
+            document_id,
+        )
+    except DocumentServiceError as error:
+        raise handle_service_error(error) from error
