@@ -53,6 +53,7 @@ const sourceConfig = {
 
 interface VersionHistoryProps {
   document: DocumentDetails;
+  initialVersion?: number;
 }
 
 function formatDate(value: string) {
@@ -76,9 +77,10 @@ function SourceLabel({ source }: { source: VersionSource }) {
 
 export function VersionHistory({
   document,
+  initialVersion,
 }: VersionHistoryProps) {
   const [selectedVersion, setSelectedVersion] =
-    useState<number | null>(null);
+    useState<number | null>(initialVersion ?? null);
 
   const [comparison, setComparison] = useState<{
     oldVersion: number;

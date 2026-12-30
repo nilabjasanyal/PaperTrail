@@ -22,11 +22,13 @@ import { VersionHistory } from "./version-history";
 
 interface DocumentPreviewProps {
   documentId: string;
+  initialVersion?: number;
   onClose: () => void;
 }
 
 export function DocumentPreview({
   documentId,
+  initialVersion,
   onClose,
 }: DocumentPreviewProps) {
   const document = useDocument(documentId);
@@ -35,7 +37,8 @@ export function DocumentPreview({
   const [confirmArchive, setConfirmArchive] = useState(false);
 
   const [isEditing, setIsEditing] = useState(false);
-  const [showHistory, setShowHistory] = useState(false);
+  const [showHistory, setShowHistory] = useState(initialVersion !== undefined);
+  const [historyVersion, setHistoryVersion] = useState(initialVersion);
 
   async function handleArchive() {
     try {
@@ -78,7 +81,10 @@ export function DocumentPreview({
             {document.data && !isEditing && !confirmArchive && !unarchive.isPending && (
               <button
                 type="button"
-                onClick={() => setShowHistory(!showHistory)}
+                onClick={() => {
+                  setHistoryVersion(undefined);
+                  setShowHistory(!showHistory);
+                }}
                 className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-background"
               >
                 <HistoryIcon size={16} />
@@ -195,7 +201,7 @@ export function DocumentPreview({
                 }}
               />
             ) : showHistory ? (
-              <VersionHistory document={document.data} />
+              <VersionHistory document={document.data} initialVersion={historyVersion} />
             ) : document.data.file_type === "markdown" ? (
               <article className="document-markdown">
                 <ReactMarkdown remarkPlugins={[remarkGfm]}>
