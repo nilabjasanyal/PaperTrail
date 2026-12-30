@@ -21,10 +21,12 @@ import remarkGfm from "remark-gfm";
 import {
   useDocumentVersions,
   useDocumentVersion,
+  useRestoreDocument,
 } from "@/hooks/use-documents";
 
 import type {
   DocumentDetails,
+  DocumentVersionSummary,
   VersionSource,
 } from "@/types/document";
 
@@ -87,6 +89,13 @@ export function VersionHistory({
   const [toVersion, setToVersion] = useState("");
 
   const versions = useDocumentVersions(document.id);
+  const restore = useRestoreDocument(document.id);
+  const [restoreTarget, setRestoreTarget] = useState<{
+    versionNumber: number;
+    baseVersion: number;
+  } | null>(null);
+  const [restoreNotice, setRestoreNotice] = useState("");
+  const [restoreError, setRestoreError] = useState("");
 
   const version = useDocumentVersion(
     document.id,
@@ -97,6 +106,70 @@ export function VersionHistory({
 
   const orderedVersions = [...availableVersions].sort(
     (a, b) => b.version_number - a.version_number,
+  );
+
+  function restoredLabel(item: DocumentVersionSummary) {
+    if (item.source !== "restore") return null;
+    const original = availableVersions.find(
+      (entry) => entry.id === item.restored_from_version_id,
+    );
+    return original
+      ? `Restored from v${original.version_number}`
+      : "Restored version";
+  }
+
+  function requestRestore(versionNumber: number) {
+    setRestoreError("");
+    setRestoreNotice("");
+    setRestoreTarget({ versionNumber, baseVersion: document.current_version });
+  }
+
+  async function confirmRestore() {
+    if (!restoreTarget || restore.isPending) return;
+    setRestoreError("");
+    try {
+      const updated = await restore.mutateAsync({
+        versionNumber: restoreTarget.versionNumber,
+        data: {
+          base_version: restoreTarget.baseVersion,
+          change_summary: `Restored Version ${restoreTarget.versionNumber}`,
+        },
+      });
+      setRestoreNotice(`Version ${restoreTarget.versionNumber} restored as Version ${updated.current_version}.`);
+      setRestoreTarget(null);
+      setSelectedVersion(null);
+      setFromVersion("");
+      setToVersion("");
+    } catch (error) {
+      setRestoreError(error instanceof Error ? error.message : "Unable to restore version.");
+    }
+  }
+
+  function restoreButton(versionNumber: number) {
+    if (document.is_archived || versionNumber === document.current_version) return null;
+    return (
+      <button type="button" disabled={restore.isPending}
+        onClick={() => requestRestore(versionNumber)}
+        className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs text-primary hover:bg-background disabled:opacity-50">
+        <RotateCcw size={15} /> Restore version
+      </button>
+    );
+  }
+
+  const restoreDialog = restoreTarget && (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
+      <section role="dialog" aria-modal="true" aria-label="Confirm version restoration"
+        className="w-full max-w-md space-y-4 rounded-xl bg-surface p-6 shadow-xl">
+        <h3 className="text-lg font-semibold">Restore Version {restoreTarget.versionNumber}?</h3>
+        <p className="text-sm text-muted">This will create a new version using the selected version&apos;s content. All existing versions will be preserved.</p>
+        {restoreError && <p role="alert" className="text-sm text-danger">{restoreError}</p>}
+        <div className="flex justify-end gap-2">
+          <button type="button" disabled={restore.isPending} onClick={() => setRestoreTarget(null)} className="rounded-lg border border-border px-4 py-2 text-sm disabled:opacity-50">Cancel</button>
+          <button type="button" disabled={restore.isPending || document.is_archived || document.current_version !== restoreTarget.baseVersion} onClick={() => void confirmRestore()} className="rounded-lg bg-primary px-4 py-2 text-sm text-white disabled:opacity-50">{restore.isPending ? "Restoring..." : "Confirm restore"}</button>
+        </div>
+        {document.current_version !== restoreTarget.baseVersion && <p className="text-sm text-danger">The current version changed. Cancel and try again.</p>}
+      </section>
+    </div>
   );
 
   const selectedFrom =
@@ -132,6 +205,7 @@ export function VersionHistory({
   if (selectedVersion !== null) {
     return (
       <div className="space-y-6">
+        {restoreDialog}
         <button
           type="button"
           onClick={() => setSelectedVersion(null)}
@@ -161,6 +235,8 @@ export function VersionHistory({
                   Version {version.data.version_number}
                 </h3>
 
+                <div className="flex flex-wrap gap-2">
+                {restoreButton(selectedVersion)}
                 {selectedVersion !==
                   document.current_version && (
                   <button
@@ -179,6 +255,7 @@ export function VersionHistory({
                     Compare with current
                   </button>
                 )}
+                </div>
               </div>
 
               <div className="mt-2">
@@ -216,6 +293,8 @@ export function VersionHistory({
 
   return (
     <div className="space-y-6">
+      {restoreDialog}
+      {restoreNotice && <p role="status" className="rounded-lg bg-primary-light p-3 text-sm text-primary">{restoreNotice}</p>}
       <div className="flex items-center gap-3">
         <div className="rounded-lg bg-primary-light p-3">
           <HistoryIcon
@@ -353,6 +432,9 @@ export function VersionHistory({
                         Version {item.version_number}
                       </span>
 
+                      {restoredLabel(item) && (
+                        <span className="rounded-md bg-background px-2 py-1 text-xs text-muted">{restoredLabel(item)}</span>
+                      )}
                       {isCurrent && (
                         <span className="rounded-md bg-primary-light px-2 py-1 text-xs font-medium text-primary">
                           Current
@@ -361,6 +443,7 @@ export function VersionHistory({
                     </div>
 
                     <div className="flex flex-wrap gap-2">
+                      {restoreButton(item.version_number)}
                       {!isCurrent && (
                         <button
                           type="button"
