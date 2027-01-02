@@ -5,7 +5,12 @@ from sqlalchemy import create_engine, pool
 from alembic import context
 from app.core.config import settings
 from app.database.base import Base
-from app.models import Document, DocumentVersion
+from app.models import (
+    Document,
+    DocumentVersion,
+    Meeting,
+    TranscriptSegment,
+)
 
 config = context.config
 
@@ -13,7 +18,12 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 # Register application models.
-registered_models = (Document, DocumentVersion)
+registered_models = (
+    Document,
+    DocumentVersion,
+    Meeting,
+    TranscriptSegment,
+)
 
 target_metadata = Base.metadata
 
